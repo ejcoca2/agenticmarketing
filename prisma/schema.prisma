@@ -1,0 +1,185 @@
+// Multi-tenant AI Marketing OS — Phase 2
+// Run: npx prisma migrate dev
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Organization {
+  id   String @id @default(cuid())
+  name String
+  // Future: subscription, credits
+  clients   Client[]
+  assets    Asset[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Client {
+  id             String   @id @default(cuid())
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  name           String
+  industry       String
+  status         String   @default("active") // active | paused | onboarding
+  website        String?
+  contactEmail   String?
+  monthlyBudget  String?
+  joinedDate     String?
+  activeCampaigns Int    @default(0)
+  lastActivity   String?
+  campaigns       Campaign[]
+  staff           ClientStaff[]
+  activityLog     ActivityLog[]
+  brandKnowledge  BrandKnowledge[]
+  assets          Asset[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name        String
+  status      String   @default("draft") // draft | scheduled | active | completed | paused
+  platforms   String[] // ["Meta", "Google", ...]
+  budget      String
+  aiAgents    String[] // ["Strategist", "Copywriter", ...]
+  aiGenerated Boolean  @default(false)
+  intake      Json?    // CampaignIntake
+  schedule    Json?    // { startDate, endDate }
+  metrics     Json?    // CampaignMetrics
+  strategy    Json?    // CampaignPlan from Strategist
+  copy        Json?    // AdCreative from Copywriter
+  creatives   Json?    // Visual concepts
+  review      Json?    // Brand Guardian result
+  agentRuns   AgentRun[]
+  runs        Run[]
+  assets      Asset[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model Asset {
+  id          String    @id @default(cuid())
+  name        String
+  type        String    // image | video | document
+  scope       String    @default("client") // common | client
+  orgId       String
+  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  clientId    String?
+  client      Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdBy   String
+  size        String
+  thumbnailUrl String?
+  campaigns   Campaign[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([orgId])
+  @@index([clientId])
+  @@index([scope])
+}
+
+model Run {
+  id           String    @id @default(cuid())
+  campaignId   String?
+  campaign     Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  clientId     String?
+  orgId        String?
+  status       String    @default("pending") // pending | running | completed | failed | canceled
+  agentIds     String[]  // ordered list of agent ids
+  priorInput   Json?     // { intake, priorOutputs } snapshot at start
+  mergedOutput Json?     // final merged result when completed
+  currentStep  Int       @default(0) // index into agentIds
+  maxRetries   Int       @default(2)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  completedAt  DateTime?
+  steps        Step[]
+
+  @@index([campaignId])
+  @@index([orgId])
+  @@index([status])
+}
+
+model Step {
+  id          String    @id @default(cuid())
+  runId       String
+  run         Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  agentId     String
+  order       Int       // 0, 1, 2, ...
+  status      String    @default("pending") // pending | running | succeeded | failed | exhausted
+  input       Json?     // prior at step start
+  output      Json?     // agent output on success
+  error       String?   // on failure
+  retryCount  Int       @default(0)
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@index([runId])
+}
+
+model AgentRun {
+  id         String    @id @default(cuid())
+  campaignId String?
+  campaign  Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  step      String   // strategist | copywriter | brand_guardian
+  input     Json?
+  output    Json?
+  status    String   @default("success") // success | error
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([campaignId])
+}
+
+model ClientStaff {
+  id       String @id @default(cuid())
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name     String
+  role     String
+  email    String
+  avatar   String?
+
+  @@index([clientId])
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type        String   // campaign | asset | meeting | billing | ai
+  action      String
+  description String?
+  timestamp   String
+  user        String
+  createdAt   DateTime @default(now())
+
+  @@index([clientId])
+}
+
+model BrandKnowledge {
+  id        String   @id @default(cuid())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type      String   // profile | tone | personas | do_dont | positioning (profile = full BrandProfile)
+  content   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([clientId, type])
+  @@index([clientId])
+}
