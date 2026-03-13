@@ -85,7 +85,7 @@ function summarizeStrategy(strategy: Record<string, unknown>): string {
 
 function buildCopyUser(intake: GenerateIntake, strategySummary: string): string {
   return `Write channel-specific ad copy variants.
-Return JSON with keys: meta_ads, google_search_ads, linkedin_ads, email.
+Return JSON with keys: meta_ads, x_ads, google_search_ads, linkedin_ads, email.
 
 Rules:
 - Be compliant with intake constraints.

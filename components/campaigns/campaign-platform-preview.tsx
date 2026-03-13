@@ -1,6 +1,8 @@
 "use client"
 
+import { useState } from "react"
 import { Eye, Image, Mail, Globe, Linkedin, Search } from "lucide-react"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { Campaign } from "@/lib/data"
 
 export interface CampaignPreviewData {
@@ -15,8 +17,9 @@ const PLATFORM_TO_COPY_KEY: Record<string, string> = {
   "Google Ads": "google_search_ads",
   LinkedIn: "linkedin_ads",
   "Email Marketing": "email",
-  TikTok: "meta_ads", // fallback to meta-style copy
-  "X (Twitter)": "meta_ads", // fallback
+  TikTok: "meta_ads",
+  "X (Twitter)": "x_ads",
+  General: "meta_ads",
 }
 
 const PLATFORM_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -41,6 +44,7 @@ interface CampaignPlatformPreviewProps {
 }
 
 export function CampaignPlatformPreview({ campaign, draft: draftData }: CampaignPlatformPreviewProps) {
+  const [openConcept, setOpenConcept] = useState<{ name?: string; description?: string; image_prompt?: string; image_url?: string } | null>(null)
   const platforms = campaign?.platforms ?? draftData?.platforms ?? []
   const copy = ((campaign?.copy ?? draftData?.copy) ?? {}) as Record<string, AdVariant[]>
   const creatives = ((campaign?.creatives ?? draftData?.creatives) ?? {}) as Record<string, unknown>
@@ -49,13 +53,29 @@ export function CampaignPlatformPreview({ campaign, draft: draftData }: Campaign
     name?: string
     description?: string
     image_prompt?: string
+    image_url?: string
   }>
   const brandKit = (intake as Record<string, unknown>).brandKit as { primaryColors?: string[]; fonts?: string[] } | undefined
 
   if (platforms.length === 0) {
     return (
       <div className="rounded-xl border border-border bg-card p-6 text-center">
-        <p className="text-sm text-muted-foreground">Select platforms in the campaign brief to see previews.</p>
+        <p className="text-sm text-muted-foreground">No platforms set for this campaign. Platform previews will appear here after generation.</p>
+      </div>
+    )
+  }
+
+  const hasAnyContent = Object.keys(copy).length > 0 || visualConcepts.length > 0
+  if (!hasAnyContent) {
+    return (
+      <div className="rounded-xl border border-border bg-card p-6">
+        <div className="flex items-center gap-2 mb-2">
+          <Eye className="h-4 w-4 text-muted-foreground" />
+          <h3 className="text-sm font-semibold text-card-foreground">Platform Previews</h3>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Generate with AI to produce ad copy and visual concepts. Previews will show per platform once content is generated.
+        </p>
       </div>
     )
   }
@@ -72,7 +92,13 @@ export function CampaignPlatformPreview({ campaign, draft: draftData }: Campaign
       <div className="grid gap-4 sm:grid-cols-1 lg:grid-cols-2">
         {platforms.map((platform) => {
           const copyKey = PLATFORM_TO_COPY_KEY[platform] ?? platform.toLowerCase().replace(/\s/g, "_")
-          const variants = (copy[copyKey] ?? []) as AdVariant[]
+          let variants = (copy[copyKey] ?? []) as AdVariant[]
+          if (variants.length === 0 && Object.keys(copy).length > 0) {
+            const firstKeyWithContent = (Object.keys(copy) as string[]).find(
+              (k) => Array.isArray(copy[k]) && (copy[k] as AdVariant[]).length > 0
+            )
+            if (firstKeyWithContent) variants = copy[firstKeyWithContent] as AdVariant[]
+          }
           const Icon = PLATFORM_ICONS[platform] ?? Globe
 
           return (
@@ -115,13 +141,23 @@ export function CampaignPlatformPreview({ campaign, draft: draftData }: Campaign
                     <p className="text-xs font-medium text-muted-foreground">Visual concepts</p>
                     <div className="flex flex-wrap gap-2">
                       {visualConcepts.map((vc, i) => (
-                        <div
+                        <button
                           key={i}
-                          className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
+                          type="button"
+                          onClick={() => setOpenConcept(vc)}
+                          className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-left hover:bg-muted/50 transition-colors cursor-pointer overflow-hidden max-w-[180px]"
                         >
-                          <Image className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="text-xs text-foreground">{vc.name ?? `Concept ${i + 1}`}</span>
-                        </div>
+                          {vc.image_url ? (
+                            <img
+                              src={vc.image_url}
+                              alt={vc.name ?? ""}
+                              className="h-8 w-8 rounded object-cover shrink-0"
+                            />
+                          ) : (
+                            <Image className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          )}
+                          <span className="text-xs text-foreground truncate">{vc.name ?? `Concept ${i + 1}`}</span>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -161,6 +197,44 @@ export function CampaignPlatformPreview({ campaign, draft: draftData }: Campaign
           )
         })}
       </div>
+
+      <Dialog open={!!openConcept} onOpenChange={(open) => !open && setOpenConcept(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{openConcept?.name ?? "Visual concept"}</DialogTitle>
+          </DialogHeader>
+          {openConcept && (
+            <div className="space-y-3 text-sm">
+              {openConcept.image_url && (
+                <div className="rounded-lg overflow-hidden border border-border bg-muted/30">
+                  <img
+                    src={openConcept.image_url}
+                    alt={openConcept.name ?? "Concept"}
+                    className="w-full max-h-72 object-contain"
+                  />
+                </div>
+              )}
+              {openConcept.description && (
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">Description</p>
+                  <p className="text-foreground whitespace-pre-wrap">{openConcept.description}</p>
+                </div>
+              )}
+              {openConcept.image_prompt && (
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">Image prompt</p>
+                  <pre className="text-foreground whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-xs max-h-48 overflow-y-auto">
+                    {openConcept.image_prompt}
+                  </pre>
+                </div>
+              )}
+              {!openConcept.description && !openConcept.image_prompt && !openConcept.image_url && (
+                <p className="text-muted-foreground">No details for this concept.</p>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

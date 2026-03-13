@@ -20,7 +20,6 @@ const objectiveLabels: Record<string, string> = Object.fromEntries(
   OBJECTIVES.map((o) => [o.value, o.label])
 )
 const objectiveValues = OBJECTIVES.map((o) => o.value)
-const toneOptions = ["professional", "casual", "bold", "luxury", "playful", "empathetic"]
 
 interface BriefRowProps {
   icon: React.ReactNode
@@ -51,7 +50,20 @@ interface CampaignBriefCardProps {
 
 function getIntakeString(intake: Campaign["intake"], key: string): string {
   if (!intake || typeof intake !== "object") return ""
-  const v = (intake as Record<string, unknown>)[key]
+  const raw = intake as Record<string, unknown>
+  // New intake shape: { campaign: { objective, audience, offer, toneOrConstraints, ... }, jobs: [...] }
+  const campaign = raw.campaign as Record<string, unknown> | undefined
+  if (campaign && typeof campaign === "object") {
+    if (key === "tone") {
+      const v = campaign.toneOrConstraints ?? campaign.tone
+      return typeof v === "string" ? v : ""
+    }
+    const v = campaign[key]
+    if (typeof v === "string") return v
+    return ""
+  }
+  // Legacy flat shape
+  const v = raw[key]
   if (typeof v === "string") return v
   if (Array.isArray(v) && v.length > 0 && typeof v[0] === "string") return v[0]
   if (v && typeof v === "object" && "primarySegment" in v) {
@@ -67,7 +79,7 @@ export function CampaignBriefCard({ campaign, editable = false, onSave, isSaving
   const [form, setForm] = useState(() => ({
     objective: getIntakeString(intake, "objective") || "brand_awareness",
     audience:  getIntakeString(intake, "audience"),
-    tone:     getIntakeString(intake, "tone") || "professional",
+    toneOrConstraints: getIntakeString(intake, "tone") || "",
     offer:    getIntakeString(intake, "offer") || "",
   }))
 
@@ -109,17 +121,13 @@ export function CampaignBriefCard({ campaign, editable = false, onSave, isSaving
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label className="text-xs">Tone</Label>
-            <Select value={form.tone} onValueChange={(v) => setForm((p) => ({ ...p, tone: v }))}>
-              <SelectTrigger className="h-9 bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {toneOptions.map((t) => (
-                  <SelectItem key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label className="text-xs">Tone / constraints</Label>
+            <Textarea
+              value={form.toneOrConstraints}
+              onChange={(e) => setForm((p) => ({ ...p, toneOrConstraints: e.target.value }))}
+              placeholder="Brand voice, tone, do's and don'ts..."
+              className="min-h-20 resize-none bg-background text-sm"
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs">Offer / Key Message</Label>
@@ -141,17 +149,29 @@ export function CampaignBriefCard({ campaign, editable = false, onSave, isSaving
             className="w-full text-xs"
             disabled={isSaving}
             onClick={() => {
-              const intake = normalizeIntakeForApi(
-                (campaign.intake ?? {}) as Record<string, unknown>,
-                {
+              const raw = (campaign.intake ?? {}) as Record<string, unknown>
+              if (raw.campaign && typeof raw.campaign === "object" && Array.isArray(raw.jobs)) {
+                const nextIntake = {
+                  ...raw,
+                  campaign: {
+                    ...(raw.campaign as Record<string, unknown>),
+                    objective: form.objective,
+                    audience: form.audience,
+                    offer: form.offer,
+                    toneOrConstraints: form.toneOrConstraints,
+                  },
+                }
+                onSave?.(nextIntake)
+              } else {
+                const intake = normalizeIntakeForApi(raw, {
                   objective: form.objective,
                   audience: form.audience,
-                  tone: form.tone,
+                  tone: form.toneOrConstraints || "professional",
                   offer: form.offer,
                   channels: campaign.platforms,
-                }
-              )
-              onSave?.(intake as Record<string, unknown>)
+                })
+                onSave?.(intake as Record<string, unknown>)
+              }
             }}
           >
             {isSaving ? "Saving..." : "Save Changes"}
@@ -163,7 +183,7 @@ export function CampaignBriefCard({ campaign, editable = false, onSave, isSaving
 
   const obj = getIntakeString(intake, "objective") || "brand_awareness"
   const aud = getIntakeString(intake, "audience")
-  const ton = getIntakeString(intake, "tone") || "professional"
+  const ton = getIntakeString(intake, "tone")
   const off = getIntakeString(intake, "offer")
 
   return (
@@ -185,8 +205,8 @@ export function CampaignBriefCard({ campaign, editable = false, onSave, isSaving
         />
         <BriefRow
           icon={<Tag className="h-3.5 w-3.5 text-muted-foreground" />}
-          label="Tone"
-          value={ton ? ton.charAt(0).toUpperCase() + ton.slice(1) : "—"}
+          label="Tone / constraints"
+          value={ton || "—"}
         />
         <BriefRow
           icon={<MessageSquare className="h-3.5 w-3.5 text-muted-foreground" />}

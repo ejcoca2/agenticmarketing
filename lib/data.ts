@@ -494,3 +494,7 @@ export const assets: Asset[] = [
   { id: "a9", name: "Streaming Rebrand Kit", type: "image", scope: "client", client: "Meridian Finance", clientId: "4", created: "Feb 3, 2026", size: "Various", thumbnailUrl: "https://picsum.photos/seed/a9/400/300", createdBy: "Priya Sharma", campaignsUsedOn: [] },
   { id: "a10", name: "Product Spec Sheet", type: "document", scope: "client", client: "NovaTech Solutions", clientId: "1", created: "Feb 3, 2026", size: "A4", thumbnailUrl: null, createdBy: "Jordan Lee", campaignsUsedOn: [{ campaignId: "1", campaignName: "Q1 Product Launch" }] },
 ]
+
+export function getAssetsByClientId(clientId: string): Asset[] {
+  return assets.filter((a) => a.clientId === clientId)
+}

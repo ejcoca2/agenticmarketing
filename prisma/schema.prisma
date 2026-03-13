@@ -72,24 +72,44 @@ model Campaign {
 }
 
 model Asset {
-  id          String    @id @default(cuid())
-  name        String
-  type        String    // image | video | document
-  scope       String    @default("client") // common | client
-  orgId       String
-  org         Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  clientId    String?
-  client      Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  createdBy   String
-  size        String
-  thumbnailUrl String?
-  campaigns   Campaign[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id             String    @id @default(cuid())
+  name           String
+  type           String    // image | video | document
+  /** public = available to all (only system/Modern Tech can create). client = private to that client/account. */
+  scope          String    @default("client") // public | client
+  orgId          String
+  org            Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  clientId       String?
+  client         Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /** Origin campaign (where asset was generated or first added). Stored as ID; no FK to avoid extra relation. */
+  campaignId     String?
+  /** Concept identifier that generated this asset (e.g. v1, m2). */
+  conceptId      String?
+  /** Hash of (model, prompt, size, quality, brandProfileId) for cache lookup. */
+  promptHash     String?
+  /** Canonical image/asset URL. */
+  imageUrl       String?
+  /** Preview/thumbnail URL. */
+  thumbnailUrl   String?
+  /** Platform(s) this asset is for (e.g. Meta, Google). */
+  platform       String[]  @default([])
+  /** Searchable tags for filtering. */
+  tags           String[]  @default([])
+  /** Brand profile context when generated. */
+  brandProfileId String?
+  createdBy      String
+  size           String
+  campaigns      Campaign[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([orgId])
   @@index([clientId])
   @@index([scope])
+  @@index([orgId, promptHash])
+  @@index([campaignId])
+  @@index([brandProfileId])
+  @@index([tags], type: Gin)
 }
 
 model Run {
