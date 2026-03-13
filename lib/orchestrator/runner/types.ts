@@ -3,6 +3,7 @@ import type { OrchestrationRun, StartRunInput } from "../types"
 
 export interface ExecutionOptions {
   openai: OpenAI
+  anthropic?: import("@anthropic-ai/sdk").default
 }
 
 export interface OrchestrationRunner {

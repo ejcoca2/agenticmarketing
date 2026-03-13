@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { CalendarDays, Sparkles, CheckCircle2, Clock, Rocket } from "lucide-react"
-import { buildDraftFromCampaign } from "@/lib/campaign"
+import { buildDraftFromCampaign, getCampaignUsedAgentIds } from "@/lib/campaign"
 import { useCampaignMutations } from "@/lib/hooks/use-campaign-mutations"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -35,6 +35,11 @@ export function CampaignDraftView({ campaign }: CampaignDraftViewProps) {
   const [startDate, setStartDate] = useState(campaign.schedule?.startDate ?? "")
   const [endDate, setEndDate] = useState(campaign.schedule?.endDate ?? "")
   const [showWorkspace, setShowWorkspace] = useState(campaign.aiGenerated)
+
+  const intakeRaw = (campaign.intake ?? {}) as Record<string, unknown>
+  const campaignMode = (intakeRaw.campaign as Record<string, unknown> | undefined)?.campaignMode as string | undefined
+  const isContentOnly = campaignMode === "content_only"
+  const usedAgentIds = getCampaignUsedAgentIds(intakeRaw)
 
   const isScheduled = Boolean(startDate && endDate)
   const canLaunch = isScheduled && campaign.aiGenerated
@@ -111,13 +116,21 @@ export function CampaignDraftView({ campaign }: CampaignDraftViewProps) {
               <div className="flex items-center gap-2 border-b border-border px-5 py-4">
                 <CalendarDays className="h-4 w-4 text-muted-foreground" />
                 <h3 className="text-sm font-semibold text-card-foreground">Schedule</h3>
-                {isScheduled && (
+                {isContentOnly && (
+                  <span className="text-xs text-muted-foreground ml-auto">Optional for content-only</span>
+                )}
+                {!isContentOnly && isScheduled && (
                   <Badge variant="outline" className="ml-auto text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
                     Set
                   </Badge>
                 )}
               </div>
               <div className="flex flex-col gap-4 p-5">
+                {isContentOnly && (
+                  <p className="text-xs text-muted-foreground rounded-lg bg-muted/50 px-3 py-2">
+                    This campaign is content-only. Dates and budget are optional; set them if you plan to launch later.
+                  </p>
+                )}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-medium text-muted-foreground">Start Date</label>
                   <input
@@ -209,9 +222,17 @@ export function CampaignDraftView({ campaign }: CampaignDraftViewProps) {
                     brandName: campaign.name,
                     channels: campaign.platforms,
                     budget: campaign.budget,
+                    reusedAssets: (campaign.intake as Record<string, unknown> | undefined)?.reusedAssets as { copy?: string[]; images?: string[]; motion?: string[]; audio?: string[]; concepts?: string[] } | undefined,
                   }}
                   editMode
                   campaignStatus={campaign.status}
+                  usedAgentIds={usedAgentIds ?? undefined}
+                  onDraftChange={(draft) => {
+                    updateMutation.mutate({
+                      id: campaign.id,
+                      creatives: draft.creatives as Record<string, unknown>,
+                    })
+                  }}
                 />
                 {campaign.aiGenerated && (
                   <div className="rounded-xl border border-border bg-card p-5">
