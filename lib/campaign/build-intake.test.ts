@@ -4,6 +4,7 @@ import type { IntakeFormSchema } from "./intake-form-schema"
 
 function minimalValues(): IntakeFormSchema {
   return {
+    jobType: "campaign",
     clientId: "c1",
     brandName: "Test Brand",
     industry: "SaaS",

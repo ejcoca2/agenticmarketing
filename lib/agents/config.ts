@@ -1,8 +1,10 @@
 /**
  * Agent registry: each agent has a unique ID, display name, and configurable model.
- * Override model via env: AGENT_<ID>_MODEL (e.g. AGENT_MARKETING_STRATEGIST_MODEL=gpt-4o)
+ * Override model via env: AGENT_<ID>_MODEL (e.g. AGENT_MARKETING_STRATEGIST_MODEL=gpt-4o or claude-3-5-sonnet-20241022).
+ * When the model id starts with "claude-", the agent uses Anthropic (ANTHROPIC_API_KEY); otherwise OpenAI.
  */
 
+import OpenAI from "openai"
 const DEFAULT_MODEL = "gpt-4o-mini"
 
 export const AGENT_IDS = [
@@ -23,6 +25,7 @@ export interface AgentConfig {
   id: AgentId
   name: string
   model: string
+  apiKey?: string
   systemPrompt: string
   temperature?: number
 }
@@ -32,20 +35,44 @@ function getModel(agentId: AgentId): string {
   return process.env[envKey]?.trim() || DEFAULT_MODEL
 }
 
+/** True when the model id is an Anthropic model (same API key for all Claude models). */
+export function isAnthropicModel(model: string): boolean {
+  return model?.toLowerCase().startsWith("claude-") ?? false
+}
+
+/** Provider for this agent based on its configured model. */
+export function getAgentProvider(agentId: AgentId): "openai" | "anthropic" {
+  return isAnthropicModel(getModel(agentId)) ? "anthropic" : "openai"
+}
+
+/** API key for this agent. Uses AGENT_<ID>_API_KEY or OPENAI_API_KEY. */
+export function getAgentApiKey(agentId: AgentId): string | undefined {
+  const envKey = `AGENT_${agentId.toUpperCase().replace(/-/g, "_")}_API_KEY`
+  return process.env[envKey]?.trim() || process.env.OPENAI_API_KEY?.trim()
+}
+
+/** Returns an OpenAI client for this agent. Uses per-agent API key when set, else default. */
+export function getClientForAgent(agentId: AgentId, defaultClient: OpenAI): OpenAI {
+  const key = getAgentApiKey(agentId)
+  if (key) return new OpenAI({ apiKey: key })
+  return defaultClient
+}
+
 export const AGENT_CONFIGS: Record<AgentId, Omit<AgentConfig, "model"> & { model?: string }> = {
   marketing_strategist: {
     id: "marketing_strategist",
     name: "Marketing Strategist",
     systemPrompt: `You are the Marketing Strategist: you own the big picture. You take business goals, audience insights, competitive data, and budget, then output campaign hypotheses, positioning, targeting segments, KPIs, and a high-level playbook. Your output feeds the Campaign Planner.
 
-Produce a high-level marketing strategy as valid JSON:
-{
-  "strategic_direction": string (2-3 sentence vision),
-  "target_positioning": string (how brand should be perceived),
-  "key_differentiators": string[],
-  "competitive_angles": string[],
-  "strategic_recommendations": string[]
-}
+Produce a high-level marketing strategy as valid JSON. You MUST always include non-empty values for:
+- "strategic_direction": string (2-3 sentence vision for the campaign, tied to the objective and audience),
+- "target_positioning": string (how the brand should be perceived by the target audience).
+
+Also include when relevant:
+- "key_differentiators": string[],
+- "competitive_angles": string[],
+- "strategic_recommendations": string[]
+
 Return ONLY valid JSON, no markdown.`,
     temperature: 0.6,
   },
@@ -73,7 +100,7 @@ Return ONLY valid JSON, no markdown.`,
     name: "Copy Writer",
     systemPrompt: `You are the Copywriter: you generate on-brand copy including headlines, ad text, email sequences, landing page copy, social captions, and blog outlines. Your drafts go to the Brand Voice Guardian for review.
 
-Return valid JSON with keys: meta_ads, google_search_ads, linkedin_ads, email.
+Return valid JSON with keys: meta_ads, x_ads, google_search_ads, linkedin_ads, email.
 Each key maps to an array of objects with: headline, body, cta.
 Provide multiple variants per channel. Return ONLY valid JSON, no markdown.`,
     temperature: 0.6,
@@ -179,5 +206,6 @@ export function getAgentConfig(agentId: AgentId): AgentConfig {
   return {
     ...base,
     model: getModel(agentId),
+    apiKey: getAgentApiKey(agentId) ?? "",
   }
 }

@@ -43,7 +43,7 @@ export class InProcessRunner {
 
       for (let attempt = 0; attempt <= run.maxRetries; attempt++) {
         try {
-          const out = await runSingleAgent(agentId, intake, prior, options.openai)
+          const out = await runSingleAgent(agentId, intake, prior, options.openai, options.anthropic)
           if (!out.success) throw new Error(out.error)
           await this.persistence.updateStepSucceeded(step.id, out.data)
           prior = mergeAgentOutput(prior, agentId, out.data)

@@ -12,7 +12,7 @@ const createCampaignSchema = z.object({
   strategy: z.record(z.string(), z.unknown()),
   copy: z.record(z.string(), z.unknown()),
   creatives: z.record(z.string(), z.unknown()).optional(),
-  review: z.record(z.string(), z.unknown()).optional(),
+  review: z.record(z.string(), z.unknown()).nullish(),
 })
 
 const updateCampaignSchema = z.object({
@@ -23,7 +23,7 @@ const updateCampaignSchema = z.object({
   strategy: z.record(z.string(), z.unknown()).optional(),
   copy: z.record(z.string(), z.unknown()).optional(),
   creatives: z.record(z.string(), z.unknown()).optional(),
-  review: z.record(z.string(), z.unknown()).optional(),
+  review: z.record(z.string(), z.unknown()).nullish(),
   schedule: z.object({ startDate: z.string(), endDate: z.string() }).optional(),
 })
 
@@ -52,7 +52,7 @@ export const campaignsRouter = router({
           strategy: input.strategy as object,
           copy: input.copy as object,
           creatives: (input.creatives ?? {}) as object,
-          review: input.review as object | undefined,
+          review: (input.review ?? undefined) as object | undefined,
         },
       })
 

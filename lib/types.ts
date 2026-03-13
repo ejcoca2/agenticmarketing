@@ -9,6 +9,7 @@ export interface CampaignReview {
 
 export interface CampaignDraft {
   strategy: Record<string, unknown>
+  plan?: Record<string, unknown>
   copy: Record<string, unknown>
   creatives: Record<string, unknown>
   review?: CampaignReview
@@ -23,6 +24,8 @@ export interface CampaignSavePayload {
   brandName: string
   channels: string[]
   budget?: string
+  /** Asset IDs per bucket from intake wizard; passed to run so designers skip generating those types. */
+  reusedAssets?: { copy?: string[]; images?: string[]; motion?: string[]; audio?: string[]; concepts?: string[] }
 }
 
 /** Parse a raw /api/agents/run JSON response into a CampaignDraft */
@@ -30,8 +33,11 @@ export function parseDraftFromApiResponse(
   data: Record<string, unknown>,
   fallback?: CampaignDraft | null,
 ): CampaignDraft {
+  const strategy = (data.strategy ?? fallback?.strategy ?? {}) as Record<string, unknown>
+  const plan = (data.plan ?? fallback?.plan ?? data.strategy ?? fallback?.strategy ?? {}) as Record<string, unknown>
   return {
-    strategy: (data.strategy ?? fallback?.strategy ?? {}) as Record<string, unknown>,
+    strategy,
+    plan: Object.keys(plan).length > 0 ? plan : undefined,
     copy: (data.copy ?? fallback?.copy ?? {}) as Record<string, unknown>,
     creatives: (data.creatives ?? fallback?.creatives ?? {}) as Record<string, unknown>,
     review: (data.review ?? fallback?.review) as CampaignReview | undefined,
@@ -60,11 +66,15 @@ export interface GenerateIntake {
   }
   objective:
     | "brand_awareness"
+    | "audience_engagement"
+    | "traffic_website_visits"
     | "lead_generation"
-    | "conversion"
-    | "retention"
+    | "conversion_sales"
     | "product_launch"
     | "event_promotion"
+    | "customer_education"
+    | "customer_retention"
+    | "re_engagement"
   channels: string[]
   tone: string[]
   budget?: string
